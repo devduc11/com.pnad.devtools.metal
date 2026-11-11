@@ -10,7 +10,8 @@ namespace PNAD.DevTools.Editor
         {
             "Init Project",
             "Script Templates",
-            "Import Package"
+            "Import Package",
+            "TMP Outline"
         };
 
         private int _selectedTabIndex = 0;
@@ -19,9 +20,29 @@ namespace PNAD.DevTools.Editor
         [MenuItem("Tools/PNAD DevTools")]
         public static void ShowWindow()
         {
-            DevToolsWindow window = GetWindow<DevToolsWindow>("PNAD DevTools");
+            var window = GetWindow<DevToolsWindow>("PNAD DevTools");
             window.minSize = new Vector2(750, 500);
             window.Show();
+        }
+
+        // Mở nhanh tab TMP Outline khi click chuột phải vào file .mat trong Project
+        [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", false, 2000)]
+        public static void OpenWithSelectedMaterial()
+        {
+            var window = GetWindow<DevToolsWindow>("PNAD DevTools");
+            window.minSize = new Vector2(750, 500);
+            window._selectedTabIndex = 3;
+            if (Selection.activeObject is Material mat)
+            {
+                TmpMaterialTab.SelectMaterial(mat);
+            }
+            window.Show();
+        }
+
+        [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", true)]
+        private static bool ValidateOpenWithSelectedMaterial()
+        {
+            return Selection.activeObject is Material;
         }
 
         private void OnGUI()
@@ -50,7 +71,7 @@ namespace PNAD.DevTools.Editor
             EditorGUILayout.EndVertical();
 
             // Đường vạch kẻ đứng phân cách 2 cột
-            Rect rect = GUILayoutUtility.GetLastRect();
+            var rect = GUILayoutUtility.GetLastRect();
             Handles.color = new Color(0.12f, 0.12f, 0.12f, 1f);
             Handles.DrawLine(new Vector3(rect.xMax, 0, 0), new Vector3(rect.xMax, position.height, 0));
 
@@ -75,6 +96,9 @@ namespace PNAD.DevTools.Editor
                     break;
                 case 2:
                     DrawImportPackageTab();
+                    break;
+                case 3:
+                    DrawTmpMaterialTab();
                     break;
             }
 
@@ -143,6 +167,14 @@ namespace PNAD.DevTools.Editor
         private void DrawImportPackageTab()
         {
             ImportPackageTab.Draw();
+        }
+
+        // ------------------------------------------------------------------
+        // TAB 4: TMP Outline
+        // ------------------------------------------------------------------
+        private void DrawTmpMaterialTab()
+        {
+            TmpMaterialTab.Draw();
         }
     }
 }

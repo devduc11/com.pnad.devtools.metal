@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "unity": "2021.3",
   "unityRelease": "0f1",
-  "description": "Bộ công cụ Editor tích hợp cho Unity:\n- Init Project: Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project\n- Script Templates: Sinh nhanh script mẫu (UIManager, LoadingUI, SoundManager, SaveManager, ...)\n- Import Package: Import các package phổ biến trực tiếp từ UPM (EagleSDK, UIEffect, UIParticle)",
+  "description": "Bộ công cụ Editor tích hợp cho Unity:\n- Init Project: Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project\n- Script Templates: Sinh nhanh script mẫu (UIManager, LoadingUI, SoundManager, SaveManager, ...)\n- Import Package: Import các package phổ biến trực tiếp từ UPM (EagleSDK, UIEffect, UIParticle)\n- TMP Outline: Tạo Outline và chấm màu chuẩn Linear Space cho Material TextMeshPro",
   "author": {
     "name": "PNAD",
     "url": "https://github.com/devduc11/com.pnad.devtools.metal"
