@@ -15,12 +15,19 @@ namespace PNAD.DevTools.Editor
         // Thư mục đích Unity đọc Script Templates
         private const string DESTINATION_PATH = "Assets/ScriptTemplates";
 
+        private const string NEEDS_RESTART_SESSION_KEY = "PNAD.DevTools.ScriptTemplateInstaller.NeedsRestart";
+
         // ----------------------------------------------------------------
         // State
         // ----------------------------------------------------------------
 
-        // True sau khi Install() copy ít nhất 1 file mới → cần restart Unity
-        public static bool NeedsRestart { get; private set; } = false;
+        // True sau khi Install() copy ít nhất 1 file mới → cần restart Unity.
+        // Lưu bằng SessionState để không bị mất sau Domain Reload và tự reset khi restart Unity.
+        public static bool NeedsRestart
+        {
+            get => SessionState.GetBool(NEEDS_RESTART_SESSION_KEY, false);
+            private set => SessionState.SetBool(NEEDS_RESTART_SESSION_KEY, value);
+        }
 
         // ----------------------------------------------------------------
         // Tìm đường dẫn vật lý của package (hoạt động với mọi cách cài)

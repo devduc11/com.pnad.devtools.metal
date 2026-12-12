@@ -8,11 +8,13 @@ namespace PNAD.DevTools.Editor
     /// Quản lý UI và logic cho Tab "TMP Outline" (Tạo Outline & Chấm màu cho TMP Material).
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal static class TmpMaterialTab
+    internal sealed class TmpMaterialTab : IDevToolsTab
     {
         private const string DEFAULT_MAT_PATH = "";
         private const string KEYWORD_OUTLINE = "OUTLINE_ON";
         private const string KEYWORD_UNDERLAY_INNER = "UNDERLAY_INNER";
+
+        public string Title => "TMP Outline";
 
         // ----------------------------------------------------------------
         // State
@@ -43,9 +45,9 @@ namespace PNAD.DevTools.Editor
         }
 
         // ----------------------------------------------------------------
-        // Entry point: được gọi mỗi frame từ DevToolsWindow.OnGUI()
+        // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public static void Draw()
+        public void OnGUI()
         {
             EnsureInitialized();
 
@@ -94,6 +96,11 @@ namespace PNAD.DevTools.Editor
             GUILayout.Space(15);
 
             EditorGUILayout.EndScrollView();
+        }
+
+        public bool OnUpdate()
+        {
+            return false;
         }
 
         // ----------------------------------------------------------------
@@ -343,7 +350,7 @@ namespace PNAD.DevTools.Editor
 
             ShaderUtilities.GetShaderPropertyIDs();
 
-            if (TargetMaterial == null)
+            if (TargetMaterial == null && !string.IsNullOrEmpty(DEFAULT_MAT_PATH))
             {
                 TargetMaterial = AssetDatabase.LoadAssetAtPath<Material>(DEFAULT_MAT_PATH);
                 if (TargetMaterial != null)

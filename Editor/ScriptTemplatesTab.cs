@@ -1,3 +1,4 @@
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 
@@ -7,79 +8,82 @@ namespace PNAD.DevTools.Editor
     /// Quản lý toàn bộ UI và logic cho Tab "Script Templates".
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal static class ScriptTemplatesTab
+    internal sealed class ScriptTemplatesTab : IDevToolsTab
     {
+        private const string ROOT_PATH = "Assets/_Project";
+
         // ----------------------------------------------------------------
         // Cấu trúc mô tả một script template entry
         // ----------------------------------------------------------------
-        private struct ScriptTemplateEntry
+        private readonly struct ScriptTemplateEntry
         {
-            public string Label;        // Tên hiển thị trên nút
-            public string RelativePath; // Đường dẫn file tương đối từ root
-            public string Content;      // Nội dung template
+            public readonly string Label;            // Tên hiển thị trên nút
+            public readonly string RelativePath;     // Đường dẫn file tương đối từ root
+            public readonly string TemplateFileName; // Tên file .cs.txt (load lazy khi bấm nút)
+
+            public ScriptTemplateEntry(string label, string relativePath, string templateFileName)
+            {
+                Label = label;
+                RelativePath = relativePath;
+                TemplateFileName = templateFileName;
+            }
         }
+
+        // ----------------------------------------------------------------
+        // Danh sách các template cần generate
+        // Thêm entry mới vào đây để tự động tạo thêm nút
+        // ----------------------------------------------------------------
+        private static readonly ScriptTemplateEntry[] Entries =
+        {
+            new ScriptTemplateEntry(
+                "📄 Generate LoadingUI Script",
+                "Scripts/UI/LoadingUI/LoadingUI.cs",
+                "LoadingUI.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate BaseSoundButton Script",
+                "Scripts/Base/BaseSoundButton.cs",
+                "BaseSoundButton.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate Constant Script",
+                "Scripts/Constant/Constant.cs",
+                "Constant.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate GameAction Script",
+                "Scripts/GameActions/GameAction.cs",
+                "GameAction.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate BaseSpawnerUI Script",
+                "Scripts/Base/BaseSpawnerUI.cs",
+                "BaseSpawnerUI.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate BaseEffect Script",
+                "Scripts/Base/BaseEffect.cs",
+                "BaseEffect.cs.txt"
+            ),
+            new ScriptTemplateEntry(
+                "📄 Generate BaseTutorialUI Script",
+                "Scripts/Base/BaseTutorialUI.cs",
+                "BaseTutorialUI.cs.txt"
+            ),
+        };
 
         // ----------------------------------------------------------------
         // State
         // ----------------------------------------------------------------
         private static Vector2 ScrollPos;
 
+        public string Title => "Script Templates";
+
         // ----------------------------------------------------------------
-        // Entry point: được gọi mỗi frame từ DevToolsWindow.OnGUI()
+        // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public static void Draw()
+        public void OnGUI()
         {
-            const string root = "Assets/_Project";
-
-            // ---- Danh sách các template cần generate ----
-            // Thêm entry mới vào đây để tự động tạo thêm nút
-            ScriptTemplateEntry[] entries =
-            {
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate LoadingUI Script",
-                    RelativePath = "Scripts/UI/LoadingUI/LoadingUI.cs",
-                    Content      = TemplateLoader.Load("LoadingUI.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate BaseSoundButton Script",
-                    RelativePath = "Scripts/Base/BaseSoundButton.cs",
-                    Content      = TemplateLoader.Load("BaseSoundButton.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate Constant Script",
-                    RelativePath = "Scripts/Constant/Constant.cs",
-                    Content      = TemplateLoader.Load("Constant.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate GameAction Script",
-                    RelativePath = "Scripts/GameActions/GameAction.cs",
-                    Content      = TemplateLoader.Load("GameAction.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate BaseSpawnerUI Script",
-                    RelativePath = "Scripts/Base/BaseSpawnerUI.cs",
-                    Content      = TemplateLoader.Load("BaseSpawnerUI.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate BaseEffect Script",
-                    RelativePath = "Scripts/Base/BaseEffect.cs",
-                    Content      = TemplateLoader.Load("BaseEffect.cs.txt"),
-                },
-                new ScriptTemplateEntry
-                {
-                    Label        = "📄 Generate BaseTutorialUI Script",
-                    RelativePath = "Scripts/Base/BaseTutorialUI.cs",
-                    Content      = TemplateLoader.Load("BaseTutorialUI.cs.txt"),
-                },
-
-            };
-
             EditorGUILayout.HelpBox(
                 "Tạo nhanh script mẫu vào đúng cấu trúc thư mục của dự án.",
                 MessageType.Info
@@ -92,24 +96,43 @@ namespace PNAD.DevTools.Editor
 
             GUILayout.Space(10);
 
-            foreach (ScriptTemplateEntry entry in entries)
+            for (int i = 0; i < Entries.Length; i++)
             {
-                DrawScriptButton(entry.Label, $"{root}/{entry.RelativePath}", entry.Content);
+                DrawScriptButton(Entries[i]);
             }
 
             EditorGUILayout.EndScrollView();
         }
 
-        // ----------------------------------------------------------------
-        // Helper: vẽ một nút generate và xử lý logic tạo file
-        // ----------------------------------------------------------------
-        private static void DrawScriptButton(string label, string fullPath, string content)
+        public bool OnUpdate()
         {
-            if (GUILayout.Button(label, GUILayout.Height(45)))
+            return false;
+        }
+
+        // ----------------------------------------------------------------
+        // Helper: vẽ một nút generate và load template lazy khi user bấm
+        // ----------------------------------------------------------------
+        private static void DrawScriptButton(ScriptTemplateEntry entry)
+        {
+            if (!GUILayout.Button(entry.Label, GUILayout.Height(45))) return;
+
+            string content = TemplateLoader.Load(entry.TemplateFileName);
+            if (string.IsNullOrEmpty(content))
             {
-                ScriptCreator.CreateScriptFile(fullPath, content);
+                Debug.LogError($"[ScriptTemplatesTab] ❌ Không thể tải template '{entry.TemplateFileName}'.");
+                return;
+            }
+
+            string assetPath = $"{ROOT_PATH}/{entry.RelativePath}";
+            string fullPath = Path.GetFullPath(assetPath);
+            bool alreadyExists = File.Exists(fullPath);
+
+            ScriptCreator.CreateScriptFile(assetPath, content);
+
+            if (!alreadyExists && File.Exists(fullPath))
+            {
                 AssetDatabase.Refresh();
-                string fileName = System.IO.Path.GetFileName(fullPath);
+                string fileName = Path.GetFileName(assetPath);
                 Debug.Log($"✅ {fileName} created successfully!");
             }
         }

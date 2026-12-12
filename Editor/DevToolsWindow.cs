@@ -5,176 +5,213 @@ namespace PNAD.DevTools.Editor
 {
     public class DevToolsWindow : EditorWindow
     {
-        // Danh sách các tab bên cột trái
-        private readonly string[] _tabNames = new string[]
-        {
-            "Init Project",
-            "Script Templates",
-            "Import Package",
-            "TMP Outline"
-        };
+        private const string WINDOW_TITLE = "PNAD DevTools";
+        private const float SIDEBAR_WIDTH = 200f;
+        private const float TAB_BUTTON_HEIGHT = 38f;
+        private static readonly Vector2 MinWindowSize = new Vector2(750f, 500f);
 
-        private int _selectedTabIndex = 0;
+        // Giữ lại tab đang chọn qua các lần Domain Reload (recompile script / import package)
+        [SerializeField] private int _selectedTabIndex;
+
+        private IDevToolsTab[] _tabs;
+        private string[] _tabNames;
+        private Vector2 _sidebarScrollPos;
+        private GUIStyle _sidebarButtonStyle;
+        private GUIStyle _contentAreaStyle;
 
         // Mở cửa sổ từ Menu Bar
         [MenuItem("Tools/PNAD DevTools")]
         public static void ShowWindow()
         {
-            var window = GetWindow<DevToolsWindow>("PNAD DevTools");
-            window.minSize = new Vector2(750, 500);
-            window.Show();
+            OpenWindow();
         }
 
         // Mở nhanh tab TMP Outline khi click chuột phải vào file .mat trong Project
         [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", false, 2000)]
         public static void OpenWithSelectedMaterial()
         {
-            var window = GetWindow<DevToolsWindow>("PNAD DevTools");
-            window.minSize = new Vector2(750, 500);
-            window._selectedTabIndex = 3;
+            DevToolsWindow window = OpenWindow();
+            window.SelectTab<TmpMaterialTab>();
+
             if (Selection.activeObject is Material mat)
             {
                 TmpMaterialTab.SelectMaterial(mat);
             }
-            window.Show();
+
+            window.Repaint();
         }
 
         [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", true)]
         private static bool ValidateOpenWithSelectedMaterial()
         {
-            return Selection.activeObject is Material;
+            return Selection.activeObject is Material mat && EditorUtility.IsPersistent(mat);
+        }
+
+        private static DevToolsWindow OpenWindow()
+        {
+            DevToolsWindow window = GetWindow<DevToolsWindow>(WINDOW_TITLE);
+            window.minSize = MinWindowSize;
+            window.Focus();
+            return window;
+        }
+
+        private void OnEnable()
+        {
+            EnsureTabsInitialized();
+            ClampSelectedTabIndex();
+        }
+
+        private void Update()
+        {
+            if (_tabs == null) return;
+
+            bool needsRepaint = false;
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                if (_tabs[i].OnUpdate())
+                {
+                    needsRepaint = true;
+                }
+            }
+
+            if (needsRepaint)
+            {
+                Repaint();
+            }
         }
 
         private void OnGUI()
         {
-            EditorGUILayout.BeginHorizontal();
+            EnsureTabsInitialized();
+            if (_tabs == null || _tabs.Length == 0) return;
 
-            // ==========================================
-            // CỘT BÊN TRÁI: SIDEBAR (NAVIGATION)
-            // ==========================================
-            EditorGUILayout.BeginVertical(GUILayout.Width(200), GUILayout.ExpandHeight(true));
-            GUILayout.Space(15);
+            ClampSelectedTabIndex();
 
-            // Tiêu đề Sidebar
-            GUILayout.Label("  PNAD DevTools", EditorStyles.boldLabel);
-            GUILayout.Space(10);
-
-            // Danh sách các tab bấm chọn (Đã fix style)
-            _selectedTabIndex = GUILayout.SelectionGrid(
-                _selectedTabIndex,
-                _tabNames,
-                1,
-                "LargeButton",
-                GUILayout.Height(_tabNames.Length * 38)
-            );
-
-            EditorGUILayout.EndVertical();
-
-            // Đường vạch kẻ đứng phân cách 2 cột
-            var rect = GUILayoutUtility.GetLastRect();
-            Handles.color = new Color(0.12f, 0.12f, 0.12f, 1f);
-            Handles.DrawLine(new Vector3(rect.xMax, 0, 0), new Vector3(rect.xMax, position.height, 0));
-
-            // ==========================================
-            // CỘT BÊN PHẢI: NỘI DUNG TƯƠNG ỨNG
-            // ==========================================
-            EditorGUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true));
-            GUILayout.Space(15);
-
-            // Tiêu đề tab hiện tại
-            GUILayout.Label($"  {_tabNames[_selectedTabIndex]}", EditorStyles.largeLabel, GUILayout.Height(30));
-            GUILayout.Space(10);
-
-            // Nội dung chi tiết từng Tab
-            switch (_selectedTabIndex)
+            using (new EditorGUILayout.HorizontalScope())
             {
-                case 0:
-                    DrawInitProjectTab();
-                    break;
-                case 1:
-                    DrawScriptTemplatesTab();
-                    break;
-                case 2:
-                    DrawImportPackageTab();
-                    break;
-                case 3:
-                    DrawTmpMaterialTab();
-                    break;
+                DrawSidebar();
+                DrawVerticalDivider();
+                DrawContentArea();
             }
-
-            EditorGUILayout.EndVertical();
-            EditorGUILayout.EndHorizontal();
         }
 
-        // ------------------------------------------------------------------
-        // TAB 1: INIT PROJECT
-        // ------------------------------------------------------------------
-        private void DrawInitProjectTab()
+        // ==========================================
+        // CỘT BÊN TRÁI: SIDEBAR (NAVIGATION)
+        // ==========================================
+        private void DrawSidebar()
         {
-            EditorGUILayout.HelpBox(
-                "Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project",
-                MessageType.Info
-            );
-
-            GUILayout.Space(20);
-
-            if (GUILayout.Button("🚀 Execute Init Project Structure", GUILayout.Height(45)))
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(SIDEBAR_WIDTH), GUILayout.ExpandHeight(true)))
             {
-                // Gọi hàm Init từ class InitProjectStructure của bạn
-                InitProjectStructure.Init();
-            }
+                GUILayout.Space(15f);
+                GUILayout.Label($"  {WINDOW_TITLE}", EditorStyles.boldLabel);
+                GUILayout.Space(10f);
 
-            GUILayout.Space(10);
-
-            if (GUILayout.Button("📋 Install Script Templates → Assets/ScriptTemplates", GUILayout.Height(45)))
-            {
-                ScriptTemplateInstaller.Install();
-            }
-
-            // Hiển thị cảnh báo và nút Restart sau khi Install có copy file mới
-            if (ScriptTemplateInstaller.NeedsRestart)
-            {
-                GUILayout.Space(15);
-
-                EditorGUILayout.HelpBox(
-                    "⚠️ Script Templates đã được cài đặt.\n" +
-                    "Unity cần Restart để menu Create cập nhật đầy đủ.",
-                    MessageType.Warning
+                _sidebarScrollPos = EditorGUILayout.BeginScrollView(_sidebarScrollPos);
+                _selectedTabIndex = GUILayout.SelectionGrid(
+                    _selectedTabIndex,
+                    _tabNames,
+                    1,
+                    GetSidebarButtonStyle(),
+                    GUILayout.Height(_tabNames.Length * TAB_BUTTON_HEIGHT)
                 );
-
-                GUILayout.Space(8);
-
-                GUI.backgroundColor = new Color(1f, 0.45f, 0.45f);
-                if (GUILayout.Button("🔄 Restart Unity", GUILayout.Height(40)))
-                {
-                    EditorApplication.OpenProject(System.IO.Directory.GetCurrentDirectory());
-                }
-                GUI.backgroundColor = Color.white;
+                EditorGUILayout.EndScrollView();
             }
         }
 
-        // ------------------------------------------------------------------
-        // TAB 2: Script Templates
-        // ------------------------------------------------------------------
-        private void DrawScriptTemplatesTab()
+        // Đường vạch kẻ đứng phân cách 2 cột (tự thích ứng Dark/Light skin)
+        private static void DrawVerticalDivider()
         {
-            ScriptTemplatesTab.Draw();
+            Rect dividerRect = GUILayoutUtility.GetRect(1f, 1f, GUILayout.Width(1f), GUILayout.ExpandHeight(true));
+            if (Event.current.type == EventType.Repaint)
+            {
+                Color dividerColor = EditorGUIUtility.isProSkin
+                    ? new Color(0.12f, 0.12f, 0.12f, 1f)
+                    : new Color(0.6f, 0.6f, 0.6f, 1f);
+                EditorGUI.DrawRect(dividerRect, dividerColor);
+            }
         }
 
-        // ------------------------------------------------------------------
-        // TAB 3: Import Package
-        // ------------------------------------------------------------------
-        private void DrawImportPackageTab()
+        // ==========================================
+        // CỘT BÊN PHẢI: NỘI DUNG TƯƠNG ỨNG
+        // ==========================================
+        private void DrawContentArea()
         {
-            ImportPackageTab.Draw();
+            IDevToolsTab activeTab = _tabs[_selectedTabIndex];
+
+            using (new EditorGUILayout.VerticalScope(GetContentAreaStyle(), GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
+            {
+                GUILayout.Label(activeTab.Title, EditorStyles.largeLabel, GUILayout.Height(30f));
+                GUILayout.Space(8f);
+
+                activeTab.OnGUI();
+            }
         }
 
-        // ------------------------------------------------------------------
-        // TAB 4: TMP Outline
-        // ------------------------------------------------------------------
-        private void DrawTmpMaterialTab()
+        private void EnsureTabsInitialized()
         {
-            TmpMaterialTab.Draw();
+            if (_tabs != null && _tabs.Length > 0) return;
+
+            _tabs = new IDevToolsTab[]
+            {
+                new InitProjectTab(),
+                new ScriptTemplatesTab(),
+                new ImportPackageTab(),
+                new TmpMaterialTab()
+            };
+
+            _tabNames = new string[_tabs.Length];
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                _tabNames[i] = _tabs[i].Title;
+            }
+        }
+
+        private void SelectTab<TTab>() where TTab : class, IDevToolsTab
+        {
+            EnsureTabsInitialized();
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                if (_tabs[i] is TTab)
+                {
+                    _selectedTabIndex = i;
+                    return;
+                }
+            }
+        }
+
+        private void ClampSelectedTabIndex()
+        {
+            if (_tabs == null || _tabs.Length == 0)
+            {
+                _selectedTabIndex = 0;
+                return;
+            }
+
+            _selectedTabIndex = Mathf.Clamp(_selectedTabIndex, 0, _tabs.Length - 1);
+        }
+
+        private GUIStyle GetSidebarButtonStyle()
+        {
+            if (_sidebarButtonStyle == null)
+            {
+                GUIStyle baseStyle = GUI.skin.FindStyle("LargeButton") ?? GUI.skin.button;
+                _sidebarButtonStyle = new GUIStyle(baseStyle);
+            }
+
+            return _sidebarButtonStyle;
+        }
+
+        private GUIStyle GetContentAreaStyle()
+        {
+            if (_contentAreaStyle == null)
+            {
+                _contentAreaStyle = new GUIStyle
+                {
+                    padding = new RectOffset(14, 14, 12, 12)
+                };
+            }
+
+            return _contentAreaStyle;
         }
     }
 }

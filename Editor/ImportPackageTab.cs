@@ -10,7 +10,7 @@ namespace PNAD.DevTools.Editor
     /// Quản lý toàn bộ UI và logic cho Tab "Import Package".
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal static class ImportPackageTab
+    internal sealed class ImportPackageTab : IDevToolsTab
     {
         // ----------------------------------------------------------------
         // Cấu trúc mô tả một package entry
@@ -21,8 +21,8 @@ namespace PNAD.DevTools.Editor
             public string ImportUrl;    // URL dùng để import qua UPM
             public string InfoUrl;      // URL trang chủ / repo để tham khảo (tuỳ chọn)
             public string Note;         // Ghi chú thêm hiển thị dưới tên (tuỳ chọn)
-            public string Token;        // Token xác thực cần copy thủ công (tuỳ chọn)
-            public string TokenLabel;   // Label mô tả token (tuỳ chọn)
+            public string Token = null;      // Token xác thực cần copy thủ công (tuỳ chọn)
+            public string TokenLabel = null; // Label mô tả token (tuỳ chọn)
 
             // State riêng của từng package
             public AddRequest Request;
@@ -40,14 +40,14 @@ namespace PNAD.DevTools.Editor
                 Name      = "EagleSDK",
                 ImportUrl = "https://github.com/dat-dangba/EagleSDK.git",
                 InfoUrl   = "https://github.com/dat-dangba/EagleSDK",
-                Note = "SDK Token  (Log Level: Verbose)",
+                Note      = "SDK Token  (Log Level: Verbose)",
             },
             new PackageEntry
             {
                 Name      = "MetalSDK",
                 ImportUrl = "https://github.com/dat-dangba/MetalSDK.git",
                 InfoUrl   = "https://github.com/dat-dangba/MetalSDK",
-                Note = "SDK Token  (Log Level: Verbose)",
+                Note      = "SDK Token  (Log Level: Verbose)",
             },
             new PackageEntry
             {
@@ -76,11 +76,15 @@ namespace PNAD.DevTools.Editor
         // State chung
         // ----------------------------------------------------------------
         private static Vector2 ScrollPos;
+        private static bool IsPollingSubscribed;
+        private static bool NeedsRepaint;
+
+        public string Title => "Import Package";
 
         // ----------------------------------------------------------------
-        // Entry point: được gọi mỗi frame từ DevToolsWindow.OnGUI()
+        // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public static void Draw()
+        public void OnGUI()
         {
             EditorGUILayout.HelpBox(
                 "Import package cần thiết của dự án.",
@@ -101,9 +105,18 @@ namespace PNAD.DevTools.Editor
             }
 
             EditorGUILayout.EndScrollView();
+        }
 
-            // Poll tiến trình import tất cả package
+        // ----------------------------------------------------------------
+        // Được DevToolsWindow.Update() gọi để thông báo khi cần Repaint UI
+        // ----------------------------------------------------------------
+        public bool OnUpdate()
+        {
             PollAllImports();
+
+            if (!NeedsRepaint) return false;
+            NeedsRepaint = false;
+            return true;
         }
 
         // ----------------------------------------------------------------
@@ -182,37 +195,76 @@ namespace PNAD.DevTools.Editor
         }
 
         // ----------------------------------------------------------------
-        // Bắt đầu import một package
+        // Bắt đầu import một package & kích hoạt polling nền qua EditorApplication.update
         // ----------------------------------------------------------------
         private static void StartImport(PackageEntry pkg)
         {
             Debug.Log($"[ImportPackageTab] 🚀 Bắt đầu import {pkg.Name}: {pkg.ImportUrl}");
             pkg.IsImporting = true;
             pkg.Request     = Client.Add(pkg.ImportUrl);
+            NeedsRepaint    = true;
+            EnsurePollingSubscribed();
+        }
+
+        private static void EnsurePollingSubscribed()
+        {
+            if (IsPollingSubscribed) return;
+            IsPollingSubscribed = true;
+            EditorApplication.update += PollAllImports;
+        }
+
+        private static void UnsubscribePolling()
+        {
+            if (!IsPollingSubscribed) return;
+            IsPollingSubscribed = false;
+            EditorApplication.update -= PollAllImports;
         }
 
         // ----------------------------------------------------------------
-        // Poll trạng thái tất cả AddRequest (gọi mỗi frame trong OnGUI)
+        // Poll trạng thái tất cả AddRequest (chạy nền kể cả khi đổi tab hoặc đóng cửa sổ)
         // ----------------------------------------------------------------
         private static void PollAllImports()
         {
+            bool hasActiveImport = false;
+
             foreach (PackageEntry pkg in Packages)
             {
-                if (pkg.Request == null || !pkg.IsImporting) continue;
-                if (!pkg.Request.IsCompleted) continue;
+                if (!pkg.IsImporting) continue;
+
+                if (pkg.Request == null)
+                {
+                    pkg.IsImporting = false;
+                    NeedsRepaint = true;
+                    continue;
+                }
+
+                if (!pkg.Request.IsCompleted)
+                {
+                    hasActiveImport = true;
+                    continue;
+                }
 
                 pkg.IsImporting = false;
+                NeedsRepaint = true;
 
                 if (pkg.Request.Status == StatusCode.Success)
                 {
-                    Debug.Log($"[ImportPackageTab] ✅ Import thành công: {pkg.Request.Result.displayName} ({pkg.Request.Result.version})");
+                    string displayName = pkg.Request.Result != null ? pkg.Request.Result.displayName : pkg.Name;
+                    string version = pkg.Request.Result != null ? pkg.Request.Result.version : "unknown";
+                    Debug.Log($"[ImportPackageTab] ✅ Import thành công: {displayName} ({version})");
                 }
                 else if (pkg.Request.Status >= StatusCode.Failure)
                 {
-                    Debug.LogError($"[ImportPackageTab] ❌ Import thất bại [{pkg.Name}]: {pkg.Request.Error.message}");
+                    string errorMsg = pkg.Request.Error != null ? pkg.Request.Error.message : "Unknown error";
+                    Debug.LogError($"[ImportPackageTab] ❌ Import thất bại [{pkg.Name}]: {errorMsg}");
                 }
 
                 pkg.Request = null;
+            }
+
+            if (!hasActiveImport)
+            {
+                UnsubscribePolling();
             }
         }
     }
