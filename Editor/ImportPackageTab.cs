@@ -10,7 +10,7 @@ namespace PNAD.DevTools.Editor
     /// Quản lý toàn bộ UI và logic cho Tab "Import Package".
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal sealed class ImportPackageTab : IDevToolsTab
+    internal sealed class ImportPackageTab : DevToolsTabBase
     {
         // ----------------------------------------------------------------
         // Cấu trúc mô tả một package entry
@@ -73,18 +73,19 @@ namespace PNAD.DevTools.Editor
         };
 
         // ----------------------------------------------------------------
-        // State chung
+        // State chung (static để tác vụ UPM tiếp tục chạy nền khi đóng cửa sổ)
         // ----------------------------------------------------------------
-        private static Vector2 ScrollPos;
         private static bool IsPollingSubscribed;
         private static bool NeedsRepaint;
 
-        public string Title => "Import Package";
+        private Vector2 _scrollPos;
+
+        public override string Title => "Import Package";
 
         // ----------------------------------------------------------------
         // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public void OnGUI()
+        public override void OnGUI()
         {
             EditorGUILayout.HelpBox(
                 "Import package cần thiết của dự án.",
@@ -93,26 +94,30 @@ namespace PNAD.DevTools.Editor
 
             GUILayout.Space(10);
 
-            ScrollPos = EditorGUILayout.BeginScrollView(ScrollPos);
-            GUILayout.Space(5);
-
-            foreach (PackageEntry pkg in Packages)
+            using (var scrollScope = new EditorGUILayout.ScrollViewScope(_scrollPos))
             {
-                DrawPackageEntry(pkg);
-                GUILayout.Space(10);
-                DrawSeparator();
-                GUILayout.Space(10);
-            }
+                _scrollPos = scrollScope.scrollPosition;
+                GUILayout.Space(5);
 
-            EditorGUILayout.EndScrollView();
+                foreach (PackageEntry pkg in Packages)
+                {
+                    DrawPackageEntry(pkg);
+                    GUILayout.Space(10);
+                    DrawSeparator();
+                    GUILayout.Space(10);
+                }
+            }
         }
 
         // ----------------------------------------------------------------
         // Được DevToolsWindow.Update() gọi để thông báo khi cần Repaint UI
         // ----------------------------------------------------------------
-        public bool OnUpdate()
+        public override bool OnUpdate()
         {
-            PollAllImports();
+            if (IsPollingSubscribed)
+            {
+                PollAllImports();
+            }
 
             if (!NeedsRepaint) return false;
             NeedsRepaint = false;

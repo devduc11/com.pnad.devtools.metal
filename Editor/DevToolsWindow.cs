@@ -6,64 +6,50 @@ namespace PNAD.DevTools.Editor
     public class DevToolsWindow : EditorWindow
     {
         private const string WINDOW_TITLE = "PNAD DevTools";
+        private const string SIDEBAR_TITLE = "  " + WINDOW_TITLE;
         private const float SIDEBAR_WIDTH = 200f;
         private const float TAB_BUTTON_HEIGHT = 38f;
         private static readonly Vector2 MinWindowSize = new Vector2(750f, 500f);
+        private static readonly Color DarkDividerColor = new Color(0.12f, 0.12f, 0.12f, 1f);
+        private static readonly Color LightDividerColor = new Color(0.6f, 0.6f, 0.6f, 1f);
 
         // Giữ lại tab đang chọn qua các lần Domain Reload (recompile script / import package)
         [SerializeField] private int _selectedTabIndex;
 
         private IDevToolsTab[] _tabs;
         private string[] _tabNames;
+        private int _activeTabIndex = -1;
+        private int _pendingTabIndex = -1;
+        private bool _isTabsActive;
         private Vector2 _sidebarScrollPos;
         private GUIStyle _sidebarButtonStyle;
         private GUIStyle _contentAreaStyle;
+        private bool _cachedProSkin;
 
         // Mở cửa sổ từ Menu Bar
         [MenuItem("Tools/PNAD DevTools")]
         public static void ShowWindow()
         {
-            OpenWindow();
-        }
-
-        // Mở nhanh tab TMP Outline khi click chuột phải vào file .mat trong Project
-        [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", false, 2000)]
-        public static void OpenWithSelectedMaterial()
-        {
-            DevToolsWindow window = OpenWindow();
-            window.SelectTab<TmpMaterialTab>();
-
-            if (Selection.activeObject is Material mat)
-            {
-                TmpMaterialTab.SelectMaterial(mat);
-            }
-
-            window.Repaint();
-        }
-
-        [MenuItem("Assets/PNAD DevTools/Open in TMP Material Tool", true)]
-        private static bool ValidateOpenWithSelectedMaterial()
-        {
-            return Selection.activeObject is Material mat && EditorUtility.IsPersistent(mat);
-        }
-
-        private static DevToolsWindow OpenWindow()
-        {
             DevToolsWindow window = GetWindow<DevToolsWindow>(WINDOW_TITLE);
             window.minSize = MinWindowSize;
-            window.Focus();
-            return window;
         }
 
         private void OnEnable()
         {
-            EnsureTabsInitialized();
-            ClampSelectedTabIndex();
+            EnsureTabsActivated();
+        }
+
+        private void OnDisable()
+        {
+            DeactivateTabs();
+            _pendingTabIndex = -1;
+            _sidebarButtonStyle = null;
+            _contentAreaStyle = null;
         }
 
         private void Update()
         {
-            if (_tabs == null) return;
+            if (!_isTabsActive || _tabs == null) return;
 
             bool needsRepaint = false;
             for (int i = 0; i < _tabs.Length; i++)
@@ -82,10 +68,12 @@ namespace PNAD.DevTools.Editor
 
         private void OnGUI()
         {
-            EnsureTabsInitialized();
+            EnsureTabsActivated();
             if (_tabs == null || _tabs.Length == 0) return;
 
             ClampSelectedTabIndex();
+            ApplyPendingTabSwitchIfLayout();
+            SyncActiveTabIfNeeded();
 
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -103,18 +91,27 @@ namespace PNAD.DevTools.Editor
             using (new EditorGUILayout.VerticalScope(GUILayout.Width(SIDEBAR_WIDTH), GUILayout.ExpandHeight(true)))
             {
                 GUILayout.Space(15f);
-                GUILayout.Label($"  {WINDOW_TITLE}", EditorStyles.boldLabel);
+                GUILayout.Label(SIDEBAR_TITLE, EditorStyles.boldLabel);
                 GUILayout.Space(10f);
 
-                _sidebarScrollPos = EditorGUILayout.BeginScrollView(_sidebarScrollPos);
-                _selectedTabIndex = GUILayout.SelectionGrid(
-                    _selectedTabIndex,
-                    _tabNames,
-                    1,
-                    GetSidebarButtonStyle(),
-                    GUILayout.Height(_tabNames.Length * TAB_BUTTON_HEIGHT)
-                );
-                EditorGUILayout.EndScrollView();
+                using (var scrollScope = new EditorGUILayout.ScrollViewScope(_sidebarScrollPos))
+                {
+                    _sidebarScrollPos = scrollScope.scrollPosition;
+
+                    int nextTabIndex = GUILayout.SelectionGrid(
+                        _selectedTabIndex,
+                        _tabNames,
+                        1,
+                        GetSidebarButtonStyle(),
+                        GUILayout.Height(_tabNames.Length * TAB_BUTTON_HEIGHT)
+                    );
+
+                    if (nextTabIndex != _selectedTabIndex)
+                    {
+                        _pendingTabIndex = nextTabIndex;
+                        Repaint();
+                    }
+                }
             }
         }
 
@@ -124,9 +121,7 @@ namespace PNAD.DevTools.Editor
             Rect dividerRect = GUILayoutUtility.GetRect(1f, 1f, GUILayout.Width(1f), GUILayout.ExpandHeight(true));
             if (Event.current.type == EventType.Repaint)
             {
-                Color dividerColor = EditorGUIUtility.isProSkin
-                    ? new Color(0.12f, 0.12f, 0.12f, 1f)
-                    : new Color(0.6f, 0.6f, 0.6f, 1f);
+                Color dividerColor = EditorGUIUtility.isProSkin ? DarkDividerColor : LightDividerColor;
                 EditorGUI.DrawRect(dividerRect, dividerColor);
             }
         }
@@ -147,7 +142,7 @@ namespace PNAD.DevTools.Editor
             }
         }
 
-        private void EnsureTabsInitialized()
+        private void EnsureTabsCreated()
         {
             if (_tabs != null && _tabs.Length > 0) return;
 
@@ -166,17 +161,75 @@ namespace PNAD.DevTools.Editor
             }
         }
 
-        private void SelectTab<TTab>() where TTab : class, IDevToolsTab
+        private void EnsureTabsActivated()
         {
-            EnsureTabsInitialized();
+            EnsureTabsCreated();
+            if (_isTabsActive || _tabs == null || _tabs.Length == 0) return;
+
+            _isTabsActive = true;
+            ClampSelectedTabIndex();
+
             for (int i = 0; i < _tabs.Length; i++)
             {
-                if (_tabs[i] is TTab)
-                {
-                    _selectedTabIndex = i;
-                    return;
-                }
+                _tabs[i].OnEnable();
             }
+
+            _activeTabIndex = _selectedTabIndex;
+            _tabs[_activeTabIndex].OnSelected();
+        }
+
+        private void DeactivateTabs()
+        {
+            if (!_isTabsActive || _tabs == null) return;
+
+            if (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Length)
+            {
+                _tabs[_activeTabIndex].OnDeselected();
+            }
+
+            for (int i = 0; i < _tabs.Length; i++)
+            {
+                _tabs[i].OnDisable();
+            }
+
+            _activeTabIndex = -1;
+            _isTabsActive = false;
+        }
+
+        private void ApplyPendingTabSwitchIfLayout()
+        {
+            if (_pendingTabIndex < 0 || Event.current.type != EventType.Layout) return;
+
+            int nextTabIndex = _pendingTabIndex;
+            _pendingTabIndex = -1;
+            SwitchTab(nextTabIndex);
+        }
+
+        private void SyncActiveTabIfNeeded()
+        {
+            if (_activeTabIndex != _selectedTabIndex)
+            {
+                SwitchTab(_selectedTabIndex);
+            }
+        }
+
+        private void SwitchTab(int nextTabIndex)
+        {
+            if (_tabs == null || _tabs.Length == 0) return;
+
+            nextTabIndex = Mathf.Clamp(nextTabIndex, 0, _tabs.Length - 1);
+            if (nextTabIndex == _selectedTabIndex && _activeTabIndex == nextTabIndex) return;
+
+            if (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Length)
+            {
+                _tabs[_activeTabIndex].OnDeselected();
+            }
+
+            _selectedTabIndex = nextTabIndex;
+            _activeTabIndex = nextTabIndex;
+            _tabs[_activeTabIndex].OnSelected();
+
+            GUI.FocusControl(null);
         }
 
         private void ClampSelectedTabIndex()
@@ -192,10 +245,12 @@ namespace PNAD.DevTools.Editor
 
         private GUIStyle GetSidebarButtonStyle()
         {
-            if (_sidebarButtonStyle == null)
+            bool isProSkin = EditorGUIUtility.isProSkin;
+            if (_sidebarButtonStyle == null || _cachedProSkin != isProSkin)
             {
                 GUIStyle baseStyle = GUI.skin.FindStyle("LargeButton") ?? GUI.skin.button;
                 _sidebarButtonStyle = new GUIStyle(baseStyle);
+                _cachedProSkin = isProSkin;
             }
 
             return _sidebarButtonStyle;

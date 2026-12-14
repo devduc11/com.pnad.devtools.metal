@@ -8,13 +8,13 @@ namespace PNAD.DevTools.Editor
     /// Quản lý UI và logic cho Tab "Init Project".
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal sealed class InitProjectTab : IDevToolsTab
+    internal sealed class InitProjectTab : DevToolsTabBase
     {
-        private static Vector2 ScrollPos;
+        private Vector2 _scrollPos;
 
-        public string Title => "Init Project";
+        public override string Title => "Init Project";
 
-        public void OnGUI()
+        public override void OnGUI()
         {
             EditorGUILayout.HelpBox(
                 "Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project và cài đặt Script Templates.",
@@ -23,56 +23,52 @@ namespace PNAD.DevTools.Editor
 
             GUILayout.Space(10);
 
-            ScrollPos = EditorGUILayout.BeginScrollView(ScrollPos);
-
-            GUILayout.Space(6);
-
-            if (GUILayout.Button("🚀 Execute Init Project Structure", GUILayout.Height(45)))
+            using (var scrollScope = new EditorGUILayout.ScrollViewScope(_scrollPos))
             {
-                InitProjectStructure.Init();
-            }
+                _scrollPos = scrollScope.scrollPosition;
 
-            GUILayout.Space(10);
+                GUILayout.Space(6);
 
-            if (GUILayout.Button("📋 Install Script Templates → Assets/ScriptTemplates", GUILayout.Height(45)))
-            {
-                ScriptTemplateInstaller.Install();
-            }
-
-            // Hiển thị cảnh báo và nút Restart sau khi Install có copy file mới
-            if (ScriptTemplateInstaller.NeedsRestart)
-            {
-                GUILayout.Space(15);
-
-                EditorGUILayout.HelpBox(
-                    "⚠️ Script Templates đã được cài đặt.\n" +
-                    "Unity cần Restart để menu Create cập nhật đầy đủ.",
-                    MessageType.Warning
-                );
-
-                GUILayout.Space(8);
-
-                Color prevBg = GUI.backgroundColor;
-                GUI.backgroundColor = new Color(1f, 0.45f, 0.45f);
-                try
+                if (GUILayout.Button("🚀 Execute Init Project Structure", GUILayout.Height(45)))
                 {
-                    if (GUILayout.Button("🔄 Restart Unity", GUILayout.Height(40)))
+                    InitProjectStructure.Init();
+                }
+
+                GUILayout.Space(10);
+
+                if (GUILayout.Button("📋 Install Script Templates → Assets/ScriptTemplates", GUILayout.Height(45)))
+                {
+                    ScriptTemplateInstaller.Install();
+                }
+
+                // Hiển thị cảnh báo và nút Restart sau khi Install có copy file mới
+                if (ScriptTemplateInstaller.NeedsRestart)
+                {
+                    GUILayout.Space(15);
+
+                    EditorGUILayout.HelpBox(
+                        "⚠️ Script Templates đã được cài đặt.\n" +
+                        "Unity cần Restart để menu Create cập nhật đầy đủ.",
+                        MessageType.Warning
+                    );
+
+                    GUILayout.Space(8);
+
+                    Color prevBg = GUI.backgroundColor;
+                    GUI.backgroundColor = new Color(1f, 0.45f, 0.45f);
+                    try
                     {
-                        RequestRestartUnity();
+                        if (GUILayout.Button("🔄 Restart Unity", GUILayout.Height(40)))
+                        {
+                            RequestRestartUnity();
+                        }
+                    }
+                    finally
+                    {
+                        GUI.backgroundColor = prevBg;
                     }
                 }
-                finally
-                {
-                    GUI.backgroundColor = prevBg;
-                }
             }
-
-            EditorGUILayout.EndScrollView();
-        }
-
-        public bool OnUpdate()
-        {
-            return false;
         }
 
         private static void RequestRestartUnity()

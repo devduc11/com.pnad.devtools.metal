@@ -8,7 +8,7 @@ namespace PNAD.DevTools.Editor
     /// Quản lý toàn bộ UI và logic cho Tab "Script Templates".
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal sealed class ScriptTemplatesTab : IDevToolsTab
+    internal sealed class ScriptTemplatesTab : DevToolsTabBase
     {
         private const string ROOT_PATH = "Assets/_Project";
 
@@ -75,14 +75,14 @@ namespace PNAD.DevTools.Editor
         // ----------------------------------------------------------------
         // State
         // ----------------------------------------------------------------
-        private static Vector2 ScrollPos;
+        private Vector2 _scrollPos;
 
-        public string Title => "Script Templates";
+        public override string Title => "Script Templates";
 
         // ----------------------------------------------------------------
         // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public void OnGUI()
+        public override void OnGUI()
         {
             EditorGUILayout.HelpBox(
                 "Tạo nhanh script mẫu vào đúng cấu trúc thư mục của dự án.",
@@ -92,21 +92,17 @@ namespace PNAD.DevTools.Editor
             GUILayout.Space(10);
 
             // ---- ScrollView bao toàn bộ danh sách nút ----
-            ScrollPos = EditorGUILayout.BeginScrollView(ScrollPos);
-
-            GUILayout.Space(10);
-
-            for (int i = 0; i < Entries.Length; i++)
+            using (var scrollScope = new EditorGUILayout.ScrollViewScope(_scrollPos))
             {
-                DrawScriptButton(Entries[i]);
+                _scrollPos = scrollScope.scrollPosition;
+
+                GUILayout.Space(10);
+
+                for (int i = 0; i < Entries.Length; i++)
+                {
+                    DrawScriptButton(Entries[i]);
+                }
             }
-
-            EditorGUILayout.EndScrollView();
-        }
-
-        public bool OnUpdate()
-        {
-            return false;
         }
 
         // ----------------------------------------------------------------

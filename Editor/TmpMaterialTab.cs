@@ -8,46 +8,35 @@ namespace PNAD.DevTools.Editor
     /// Quản lý UI và logic cho Tab "TMP Outline" (Tạo Outline & Chấm màu cho TMP Material).
     /// Được gọi từ <see cref="DevToolsWindow"/>.
     /// </summary>
-    internal sealed class TmpMaterialTab : IDevToolsTab
+    internal sealed class TmpMaterialTab : DevToolsTabBase
     {
         private const string DEFAULT_MAT_PATH = "";
         private const string KEYWORD_OUTLINE = "OUTLINE_ON";
         private const string KEYWORD_UNDERLAY_INNER = "UNDERLAY_INNER";
 
-        public string Title => "TMP Outline";
+        public override string Title => "TMP Outline";
 
         // ----------------------------------------------------------------
         // State
         // ----------------------------------------------------------------
-        private static Vector2 ScrollPos;
-        private static Material TargetMaterial;
-        private static bool Initialized;
+        private Vector2 _scrollPos;
+        private Material _targetMaterial;
+        private bool _initialized;
 
         // Chấm màu & Linear Space
-        private static Color BaseColor = new Color(0.02745098f, 0.28235295f, 0.69411767f, 1f);
-        private static bool UseLinearCorrection = true;
+        private Color _baseColor = new Color(0.02745098f, 0.28235295f, 0.69411767f, 1f);
+        private bool _useLinearCorrection = true;
 
         // Thông số Outline
-        private static float OutlineWidth = 0.265f;
-        private static float FaceDilate = 0.265f;
-        private static float OutlineSoftness = 0f;
-        private static bool SyncFaceDilateWithOutline = true;
-
-        // ----------------------------------------------------------------
-        // Chọn Material từ bên ngoài (Context Menu / DevToolsWindow)
-        // ----------------------------------------------------------------
-        public static void SelectMaterial(Material mat)
-        {
-            if (mat == null) return;
-            TargetMaterial = mat;
-            Initialized = true;
-            SyncFromMaterial(mat);
-        }
+        private float _outlineWidth = 0.265f;
+        private float _faceDilate = 0.265f;
+        private float _outlineSoftness = 0f;
+        private bool _syncFaceDilateWithOutline = true;
 
         // ----------------------------------------------------------------
         // Entry point: được gọi từ DevToolsWindow.OnGUI()
         // ----------------------------------------------------------------
-        public void OnGUI()
+        public override void OnGUI()
         {
             EnsureInitialized();
 
@@ -59,54 +48,48 @@ namespace PNAD.DevTools.Editor
 
             GUILayout.Space(8);
 
-            ScrollPos = EditorGUILayout.BeginScrollView(ScrollPos);
-
-            DrawMaterialSelectionSection();
-            GUILayout.Space(12);
-            DrawSeparator();
-            GUILayout.Space(12);
-
-            if (TargetMaterial == null)
+            using (var scrollScope = new EditorGUILayout.ScrollViewScope(_scrollPos))
             {
-                EditorGUILayout.HelpBox(
-                    "Vui lòng kéo thả hoặc chọn một TMP Material (.mat) ở trên để bắt đầu.",
-                    MessageType.Warning
-                );
-                EditorGUILayout.EndScrollView();
-                return;
+                _scrollPos = scrollScope.scrollPosition;
+
+                DrawMaterialSelectionSection();
+                GUILayout.Space(12);
+                DrawSeparator();
+                GUILayout.Space(12);
+
+                if (_targetMaterial == null)
+                {
+                    EditorGUILayout.HelpBox(
+                        "Vui lòng kéo thả hoặc chọn một TMP Material (.mat) ở trên để bắt đầu.",
+                        MessageType.Warning
+                    );
+                    return;
+                }
+
+                if (!IsTmpShader(_targetMaterial))
+                {
+                    EditorGUILayout.HelpBox(
+                        $"Material '{_targetMaterial.name}' đang dùng shader '{_targetMaterial.shader?.name}'.\n" +
+                        "Vui lòng chọn Material sử dụng Shader của TextMeshPro (Distance Field).",
+                        MessageType.Error
+                    );
+                    return;
+                }
+
+                DrawColorSettingSection();
+                GUILayout.Space(12);
+                DrawSeparator();
+                GUILayout.Space(12);
+
+                DrawOutlineSection();
+                GUILayout.Space(15);
             }
-
-            if (!IsTmpShader(TargetMaterial))
-            {
-                EditorGUILayout.HelpBox(
-                    $"Material '{TargetMaterial.name}' đang dùng shader '{TargetMaterial.shader?.name}'.\n" +
-                    "Vui lòng chọn Material sử dụng Shader của TextMeshPro (Distance Field).",
-                    MessageType.Error
-                );
-                EditorGUILayout.EndScrollView();
-                return;
-            }
-
-            DrawColorSettingSection();
-            GUILayout.Space(12);
-            DrawSeparator();
-            GUILayout.Space(12);
-
-            DrawOutlineSection();
-            GUILayout.Space(15);
-
-            EditorGUILayout.EndScrollView();
-        }
-
-        public bool OnUpdate()
-        {
-            return false;
         }
 
         // ----------------------------------------------------------------
         // 1. KHU VỰC CHỌN MATERIAL (.MAT)
         // ----------------------------------------------------------------
-        private static void DrawMaterialSelectionSection()
+        private void DrawMaterialSelectionSection()
         {
             EditorGUILayout.LabelField("1. Chọn Material (.mat)", EditorStyles.boldLabel);
             GUILayout.Space(4);
@@ -114,16 +97,16 @@ namespace PNAD.DevTools.Editor
             EditorGUI.BeginChangeCheck();
             var newMat = (Material)EditorGUILayout.ObjectField(
                 "TMP Material (.mat)",
-                TargetMaterial,
+                _targetMaterial,
                 typeof(Material),
                 false
             );
-            if (EditorGUI.EndChangeCheck() && newMat != TargetMaterial)
+            if (EditorGUI.EndChangeCheck() && newMat != _targetMaterial)
             {
-                TargetMaterial = newMat;
-                if (TargetMaterial != null)
+                _targetMaterial = newMat;
+                if (_targetMaterial != null)
                 {
-                    SyncFromMaterial(TargetMaterial);
+                    SyncFromMaterial(_targetMaterial);
                 }
             }
         }
@@ -131,23 +114,23 @@ namespace PNAD.DevTools.Editor
         // ----------------------------------------------------------------
         // 2. KHU VỰC CHẤM MÀU & LINEAR CORRECTION
         // ----------------------------------------------------------------
-        private static void DrawColorSettingSection()
+        private void DrawColorSettingSection()
         {
             EditorGUILayout.LabelField("2. Chấm Màu (Color Picker) & Linear Space", EditorStyles.boldLabel);
             GUILayout.Space(4);
 
-            UseLinearCorrection = EditorGUILayout.ToggleLeft(
+            _useLinearCorrection = EditorGUILayout.ToggleLeft(
                 new GUIContent(
                     "Bật Linear Correction (color.linear) — Hiển thị chuẩn 100% màu thiết kế trong Linear Space",
                     "Khi Project ở chế độ Linear Color Space, chuyển đổi sRGB sang Linear trước khi gán vào Shader TMP."
                 ),
-                UseLinearCorrection
+                _useLinearCorrection
             );
 
             var isLinearSpace = QualitySettings.activeColorSpace == ColorSpace.Linear;
             EditorGUILayout.LabelField(
                 $"Color Space hiện tại của Project: {QualitySettings.activeColorSpace}" +
-                (UseLinearCorrection && isLinearSpace ? " (Sẽ áp dụng .linear khi gán vào Mat)" : ""),
+                (_useLinearCorrection && isLinearSpace ? " (Sẽ áp dụng .linear khi gán vào Mat)" : ""),
                 EditorStyles.miniLabel
             );
 
@@ -155,9 +138,9 @@ namespace PNAD.DevTools.Editor
 
             using (new EditorGUILayout.HorizontalScope())
             {
-                BaseColor = EditorGUILayout.ColorField(
+                _baseColor = EditorGUILayout.ColorField(
                     new GUIContent("Màu Outline (Chấm màu)"),
-                    BaseColor,
+                    _baseColor,
                     true,
                     true,
                     false
@@ -165,10 +148,10 @@ namespace PNAD.DevTools.Editor
 
                 if (GUILayout.Button("Lấy màu Outline của Mat", GUILayout.Width(160)))
                 {
-                    if (TargetMaterial.HasProperty(ShaderUtilities.ID_OutlineColor))
+                    if (_targetMaterial.HasProperty(ShaderUtilities.ID_OutlineColor))
                     {
-                        var raw = TargetMaterial.GetColor(ShaderUtilities.ID_OutlineColor);
-                        BaseColor = (UseLinearCorrection && isLinearSpace) ? raw.gamma : raw;
+                        var raw = _targetMaterial.GetColor(ShaderUtilities.ID_OutlineColor);
+                        _baseColor = (_useLinearCorrection && isLinearSpace) ? raw.gamma : raw;
                     }
                 }
             }
@@ -177,33 +160,33 @@ namespace PNAD.DevTools.Editor
         // ----------------------------------------------------------------
         // 3. KHU VỰC TẠO / CẤU HÌNH OUTLINE
         // ----------------------------------------------------------------
-        private static void DrawOutlineSection()
+        private void DrawOutlineSection()
         {
             EditorGUILayout.LabelField("3. Cấu hình Outline (OUTLINE_ON)", EditorStyles.boldLabel);
             GUILayout.Space(4);
 
             EditorGUI.BeginChangeCheck();
-            OutlineWidth = EditorGUILayout.Slider("Outline Width (Thickness)", OutlineWidth, 0f, 1f);
-            if (EditorGUI.EndChangeCheck() && SyncFaceDilateWithOutline)
+            _outlineWidth = EditorGUILayout.Slider("Outline Width (Thickness)", _outlineWidth, 0f, 1f);
+            if (EditorGUI.EndChangeCheck() && _syncFaceDilateWithOutline)
             {
-                FaceDilate = OutlineWidth;
+                _faceDilate = _outlineWidth;
             }
 
-            SyncFaceDilateWithOutline = EditorGUILayout.ToggleLeft(
+            _syncFaceDilateWithOutline = EditorGUILayout.ToggleLeft(
                 "Đồng bộ Face Dilate = Outline Width (Giữ nguyên độ mập của chữ gốc)",
-                SyncFaceDilateWithOutline
+                _syncFaceDilateWithOutline
             );
 
-            using (new EditorGUI.DisabledScope(SyncFaceDilateWithOutline))
+            using (new EditorGUI.DisabledScope(_syncFaceDilateWithOutline))
             {
-                FaceDilate = EditorGUILayout.Slider("Face Dilate", FaceDilate, -1f, 1f);
+                _faceDilate = EditorGUILayout.Slider("Face Dilate", _faceDilate, -1f, 1f);
             }
-            if (SyncFaceDilateWithOutline)
+            if (_syncFaceDilateWithOutline)
             {
-                FaceDilate = OutlineWidth;
+                _faceDilate = _outlineWidth;
             }
 
-            OutlineSoftness = EditorGUILayout.Slider("Outline Softness", OutlineSoftness, 0f, 1f);
+            _outlineSoftness = EditorGUILayout.Slider("Outline Softness", _outlineSoftness, 0f, 1f);
 
             GUILayout.Space(10);
 
@@ -213,13 +196,13 @@ namespace PNAD.DevTools.Editor
                 GUI.backgroundColor = new Color(0.35f, 0.7f, 1f);
                 if (GUILayout.Button("✨ Tạo / Cập nhật Outline vào Material", GUILayout.Height(38)))
                 {
-                    ApplyOutlineToMaterial(TargetMaterial);
+                    ApplyOutlineToMaterial(_targetMaterial);
                 }
                 GUI.backgroundColor = prevBg;
 
                 if (GUILayout.Button("🗑 Tắt Outline", GUILayout.Width(120), GUILayout.Height(38)))
                 {
-                    DisableOutlineOnMaterial(TargetMaterial);
+                    DisableOutlineOnMaterial(_targetMaterial);
                 }
             }
         }
@@ -227,22 +210,22 @@ namespace PNAD.DevTools.Editor
         // ----------------------------------------------------------------
         // LOGIC XỬ LÝ MATERIAL
         // ----------------------------------------------------------------
-        private static Color GetTargetColor(Color baseColor)
+        private Color GetTargetColor(Color baseColor)
         {
-            if (UseLinearCorrection && QualitySettings.activeColorSpace == ColorSpace.Linear)
+            if (_useLinearCorrection && QualitySettings.activeColorSpace == ColorSpace.Linear)
             {
                 return baseColor.linear;
             }
             return baseColor;
         }
 
-        private static void ApplyOutlineToMaterial(Material mat)
+        private void ApplyOutlineToMaterial(Material mat)
         {
             if (mat == null) return;
 
             Undo.RecordObject(mat, "Apply TMP Outline");
 
-            var targetColor = GetTargetColor(BaseColor);
+            var targetColor = GetTargetColor(_baseColor);
 
             // Bật Outline và tắt Underlay
             mat.EnableKeyword(ShaderUtilities.Keyword_Outline);
@@ -251,12 +234,12 @@ namespace PNAD.DevTools.Editor
 
             // Gán thông số Outline
             mat.SetColor(ShaderUtilities.ID_OutlineColor, targetColor);
-            mat.SetFloat(ShaderUtilities.ID_OutlineWidth, OutlineWidth);
-            mat.SetFloat(ShaderUtilities.ID_FaceDilate, SyncFaceDilateWithOutline ? OutlineWidth : FaceDilate);
-            mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, OutlineSoftness);
+            mat.SetFloat(ShaderUtilities.ID_OutlineWidth, _outlineWidth);
+            mat.SetFloat(ShaderUtilities.ID_FaceDilate, _syncFaceDilateWithOutline ? _outlineWidth : _faceDilate);
+            mat.SetFloat(ShaderUtilities.ID_OutlineSoftness, _outlineSoftness);
 
             FinalizeMaterialChanges(mat);
-            Debug.Log($"[TmpMaterialTab] ✅ Đã áp dụng Outline cho '{mat.name}' (Color: {targetColor}, Width: {OutlineWidth})");
+            Debug.Log($"[TmpMaterialTab] ✅ Đã áp dụng Outline cho '{mat.name}' (Color: {targetColor}, Width: {_outlineWidth})");
         }
 
         private static void DisableOutlineOnMaterial(Material mat)
@@ -308,7 +291,7 @@ namespace PNAD.DevTools.Editor
         // ----------------------------------------------------------------
         // ĐỌC THÔNG SỐ TỪ MATERIAL VÀO UI
         // ----------------------------------------------------------------
-        private static void SyncFromMaterial(Material mat)
+        private void SyncFromMaterial(Material mat)
         {
             if (mat == null || !IsTmpShader(mat)) return;
 
@@ -316,7 +299,7 @@ namespace PNAD.DevTools.Editor
 
             if (mat.HasProperty(ShaderUtilities.ID_OutlineColor))
             {
-                BaseColor = mat.GetColor(ShaderUtilities.ID_OutlineColor);
+                _baseColor = mat.GetColor(ShaderUtilities.ID_OutlineColor);
             }
 
             if (mat.HasProperty(ShaderUtilities.ID_OutlineWidth))
@@ -324,7 +307,7 @@ namespace PNAD.DevTools.Editor
                 var w = mat.GetFloat(ShaderUtilities.ID_OutlineWidth);
                 if (w > 0f)
                 {
-                    OutlineWidth = w;
+                    _outlineWidth = w;
                 }
             }
 
@@ -333,29 +316,29 @@ namespace PNAD.DevTools.Editor
                 var fd = mat.GetFloat(ShaderUtilities.ID_FaceDilate);
                 if (fd != 0f || !mat.IsKeywordEnabled(KEYWORD_OUTLINE))
                 {
-                    FaceDilate = fd;
+                    _faceDilate = fd;
                 }
             }
 
             if (mat.HasProperty(ShaderUtilities.ID_OutlineSoftness))
             {
-                OutlineSoftness = mat.GetFloat(ShaderUtilities.ID_OutlineSoftness);
+                _outlineSoftness = mat.GetFloat(ShaderUtilities.ID_OutlineSoftness);
             }
         }
 
-        private static void EnsureInitialized()
+        private void EnsureInitialized()
         {
-            if (Initialized && TargetMaterial != null) return;
-            Initialized = true;
+            if (_initialized && _targetMaterial != null) return;
+            _initialized = true;
 
             ShaderUtilities.GetShaderPropertyIDs();
 
-            if (TargetMaterial == null && !string.IsNullOrEmpty(DEFAULT_MAT_PATH))
+            if (_targetMaterial == null && !string.IsNullOrEmpty(DEFAULT_MAT_PATH))
             {
-                TargetMaterial = AssetDatabase.LoadAssetAtPath<Material>(DEFAULT_MAT_PATH);
-                if (TargetMaterial != null)
+                _targetMaterial = AssetDatabase.LoadAssetAtPath<Material>(DEFAULT_MAT_PATH);
+                if (_targetMaterial != null)
                 {
-                    SyncFromMaterial(TargetMaterial);
+                    SyncFromMaterial(_targetMaterial);
                 }
             }
         }
