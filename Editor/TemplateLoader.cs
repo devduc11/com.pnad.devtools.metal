@@ -23,7 +23,7 @@ namespace PNAD.DevTools.Editor
             public DateTime LastWriteTimeUtc;
         }
 
-        private static string _cachedTemplateDir;
+        private static string CachedTemplateDir;
         private static readonly Dictionary<string, CachedTemplate> Cache =
             new Dictionary<string, CachedTemplate>(StringComparer.OrdinalIgnoreCase);
 
@@ -32,9 +32,9 @@ namespace PNAD.DevTools.Editor
         /// </summary>
         private static string ResolveTemplateDir()
         {
-            if (!string.IsNullOrEmpty(_cachedTemplateDir) && Directory.Exists(_cachedTemplateDir))
+            if (!string.IsNullOrEmpty(CachedTemplateDir) && Directory.Exists(CachedTemplateDir))
             {
-                return _cachedTemplateDir;
+                return CachedTemplateDir;
             }
 
             // Ưu tiên 1: UPM package (GitHub / registry / Packages/ folder)
@@ -44,8 +44,8 @@ namespace PNAD.DevTools.Editor
                 string upmTemplateDir = Path.Combine(packageInfo.resolvedPath, "Editor", "ScriptTemplates", TEMPLATE_FOLDER_NAME);
                 if (Directory.Exists(upmTemplateDir))
                 {
-                    _cachedTemplateDir = upmTemplateDir;
-                    return _cachedTemplateDir;
+                    CachedTemplateDir = upmTemplateDir;
+                    return CachedTemplateDir;
                 }
             }
 
@@ -62,8 +62,8 @@ namespace PNAD.DevTools.Editor
                     );
                     if (Directory.Exists(embeddedTemplateDir))
                     {
-                        _cachedTemplateDir = embeddedTemplateDir;
-                        return _cachedTemplateDir;
+                        CachedTemplateDir = embeddedTemplateDir;
+                        return CachedTemplateDir;
                     }
                 }
             }
@@ -113,7 +113,7 @@ namespace PNAD.DevTools.Editor
         /// </summary>
         public static void ClearCache()
         {
-            _cachedTemplateDir = null;
+            CachedTemplateDir = null;
             Cache.Clear();
         }
     }
