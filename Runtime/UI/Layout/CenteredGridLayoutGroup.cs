@@ -3,7 +3,7 @@ using UnityEngine.UI;
 
 namespace PNAD.DevTools.UI
 {
-    [AddComponentMenu("Layout/Centered Grid Layout Group", 153)]
+    [AddComponentMenu("PNAD/Centered Grid Layout Group")]
     public class CenteredGridLayoutGroup : LayoutGroup
     {
         [SerializeField]

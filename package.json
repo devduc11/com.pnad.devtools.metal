@@ -1,10 +1,10 @@
 {
   "name": "com.pnad.devtools.metal",
   "displayName": "PNAD DevTools",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "unity": "2021.3",
   "unityRelease": "0f1",
-  "description": "Bộ công cụ Editor & Runtime UI tích hợp cho Unity:\n- Init Project: Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project\n- Script Templates: Sinh nhanh script mẫu (UIManager, LoadingUI, SoundManager, SaveManager, ...)\n- Import Package: Import các package phổ biến trực tiếp từ UPM (EagleSDK, UIEffect, UIParticle)\n- TMP Outline: Tạo Outline và chấm màu chuẩn Linear Space cho Material TextMeshPro\n- CenteredGridLayoutGroup: Runtime UI LayoutGroup tự động căn giữa từng hàng và scale theo số lượng item",
+  "description": "Bộ công cụ Editor & Runtime tích hợp cho Unity:\n- Init Project: Tự động khởi tạo cấu trúc thư mục chuẩn Assets/_Project\n- Script Templates: Sinh nhanh script mẫu (UIManager, LoadingUI, SoundManager, SaveManager, ...)\n- Import Package: Import các package phổ biến trực tiếp từ UPM (EagleSDK, UIEffect, UIParticle)\n- TMP Outline: Tạo Outline và chấm màu chuẩn Linear Space cho Material TextMeshPro\n- CenteredGridLayoutGroup: Runtime UI LayoutGroup tự động căn giữa từng hàng và scale theo số lượng item\n- WorldScreenFitter: Tự động căn chỉnh vị trí và tỉ lệ GameObject trong World Space theo đa màn hình và SafeArea",
   "author": {
     "name": "PNAD",
     "url": "https://github.com/devduc11/com.pnad.devtools.metal"
